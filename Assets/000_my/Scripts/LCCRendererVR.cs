@@ -15,10 +15,11 @@ using UnityEngine;
 ///    invece su SetMainCamera/AddCamera/RemoveCamera — ed e' per quel vincolo che la strada
 ///    della camera overlay era condannata in partenza.
 ///
-/// 2) skipInEditor: in Play Mode l'SDK forza PlatformType.PC e in visore via Link si vede in
-///    diplopia. Limite noto e strutturale: gli splat si collaudano SOLO in build standalone.
-///    Con questo attivo, in Editor lo splat non si carica e si puo' lavorare via Link su tutto
-///    il resto (HUD, cambio scena, interazioni) con controller veri e Console.
+/// 2) (RIMOSSO) skipInEditor. Impediva il caricamento dello splat in Editor perche' in Play Mode
+///    l'SDK forza PlatformType.PC e via Link si vedeva in diplopia. Non serve piu': la diplopia
+///    non si presenta con la preview attuale, e il flag era un valore serializzato in quattro
+///    scene. Se un giorno la diplopia tornasse lavorando via Link, la si evita staccando il
+///    visore invece di riaggiungere un interruttore che si dimentica in una scena su quattro.
 ///
 /// 3) PARAMETRI DI BUDGET esposti in Inspector (guida XGRIDS "SDK Rendering Performance
 ///    Parameter Configuration"):
@@ -85,9 +86,6 @@ public class LCCRendererVR : MonoBehaviour
              "Se dovesse costare in prestazioni, si spegne da qui e si misura.")]
     public bool splatDepthWrite = true;
 
-    [Tooltip("In Editor non caricare lo splat: evita la diplopia da Play Mode. Nessun effetto in build.")]
-    public bool skipInEditor = true;
-
     [Header("Budget splat (unita' SDK: decine di migliaia — 100 = 1 M)")]
     [Tooltip("Capienza del Buffer GPU (allocazione una tantum, prima di GetRender). " +
              "VR: default 100 (= 1 M splat), tetto 200 (= 2 M). 0 = non chiamare, default SDK. " +
@@ -115,15 +113,41 @@ public class LCCRendererVR : MonoBehaviour
 
     private LCCCore.Renderer m_renderer;
 
+    /// <summary>Vero dopo onLoaded. Serve a chi regola l'SDK a caldo (RenderTuningProbe): il
+    /// manuale prescrive che StartLod e il budget di splat si impostino DOPO il Load, e
+    /// chiamarli prima — quando non esiste ancora nessun renderer — e' il sospetto principale
+    /// del "con Max Render Splats = 30 lo splat sparisce".</summary>
+    public bool Loaded { get; private set; }
+
+    /// <summary>Il manager di questa scena, per le regolazioni a caldo.</summary>
+    public LCCManager Manager => m_manager;
+
     void Start()
     {
-#if UNITY_EDITOR
-        if (skipInEditor)
-        {
-            Debug.Log("[LCCRendererVR] Editor + skipInEditor: splat NON caricato (evita la diplopia).");
-            return;
-        }
+#if UNITY_EDITOR || UNITY_STANDALONE
+        // In Editor E NELLA BUILD PER PC l'SDK vuole PlatformType.PC: prima era solo
+        // UNITY_EDITOR, e qualunque build diceva "Quest" — giusto per il visore, sbagliato per la
+        // versione da scrivania, dove l'SDK prenderebbe la strada mobile su una scheda video da PC.
+        // In Editor l'SDK vuole PlatformType.PC. Il vecchio interruttore 'skipInEditor', che
+        // impediva del tutto il caricamento per evitare la diplopia da Play Mode via Link, e'
+        // stato RIMOSSO: la diplopia non si presenta piu' con la preview attuale, e quel flag era
+        // un valore serializzato in quattro scene — quattro posti in cui poteva restare indietro
+        // senza che nulla lo segnalasse, se non uno splat che non compare.
         m_manager.SetPlatformType(PlatformType.PC);
+
+        // Su PC, con dati LOCALI, l'SDK sceglie da solo fra due percorsi: "Full Load" (tutto il
+        // dato in un buffer suo) se il livello piu' fine ha meno splat della soglia, altrimenti
+        // "Chunk" (a blocchi, come in streaming). Con HTTP usa SEMPRE Chunk (manuale,
+        // SwitchRenderPass). E' l'unica differenza fra le due sorgenti: stessi file (env.sog
+        // compreso), stessi log, stessa camera — eppure l'ambiente compariva solo via HTTP.
+        // Abbassando la soglia al minimo ammesso (100 = 1 milione) il dato locale prende la
+        // stessa strada di quello remoto. Solo PC/Mac: altrove l'SDK rifiuta la chiamata.
+        if (forceChunkOnPc)
+        {
+            m_manager.SetFullRenderSplat(100);
+            Debug.Log($"[LCCRendererVR] '{gameObject.scene.name}': soglia Full Load al minimo " +
+                      "(percorso Chunk, come per HTTP).");
+        }
 #else
         m_manager.SetPlatformType(PlatformType.Quest);
 #endif
@@ -150,14 +174,8 @@ public class LCCRendererVR : MonoBehaviour
 
             case SplatSource.PersistentData:
             {
-                    // Separatore NATIVO della piattaforma. L'SDK fa parsing della stringa del percorso
-                    // (Substring su un separatore) e non e' tollerante: con slash su Windows lancia
-                    // ArgumentOutOfRangeException, con separatori misti carica ma non trova i chunk.
-                    // Su Android il separatore nativo e' comunque '/', quindi il visore non cambia.
-                    string p = Path.GetFullPath(Path.Combine(Application.persistentDataPath, localRelativePath))
-                                   .Replace('/', Path.DirectorySeparatorChar);
-
-                    if (!File.Exists(p))
+                string p = LocalPath(Application.persistentDataPath);
+                if (!File.Exists(p))
                 {
                     Debug.LogError($"[LCCRendererVR] '{gameObject.scene.name}': file NON trovato in\n  {p}\n" +
                                    "Copialo sul visore con:\n" +
@@ -171,13 +189,14 @@ public class LCCRendererVR : MonoBehaviour
 
             case SplatSource.StreamingAssets:
             {
-                string p = Path.Combine(Application.streamingAssetsPath, localRelativePath);
-
                 // Su Android StreamingAssets non e' una cartella: sta DENTRO l'apk compresso e il
                 // percorso e' un URL 'jar:file://…' che solo UnityWebRequest sa aprire. L'SDK LCC
                 // apre i file con IO nativo, quindi qui non c'e' niente da leggere. Si dice, non
                 // si prova: fallire dopo trenta secondi di caricamento a vuoto sarebbe peggio.
-                if (Application.platform == RuntimePlatform.Android || p.Contains("jar:"))
+                // Il controllo viene PRIMA di costruire il percorso: un URL 'jar:' non e' un
+                // percorso di file, e normalizzarlo come tale non avrebbe senso.
+                if (Application.platform == RuntimePlatform.Android ||
+                    Application.streamingAssetsPath.Contains("jar:"))
                 {
                     Debug.LogError("[LCCRendererVR] StreamingAssets non e' leggibile su Android: sta " +
                                    "dentro l'apk e non e' un percorso di file. Usa PersistentData " +
@@ -185,6 +204,7 @@ public class LCCRendererVR : MonoBehaviour
                                    "all'avvio guidata da un manifesto (per il pilot).");
                     return null;
                 }
+                string p = LocalPath(Application.streamingAssetsPath);
                 if (!File.Exists(p))
                 {
                     Debug.LogError($"[LCCRendererVR] file NON trovato in\n  {p}");
@@ -196,6 +216,25 @@ public class LCCRendererVR : MonoBehaviour
         }
         return null;
     }
+
+    /// <summary>
+    /// Percorso locale con i separatori NATIVI della piattaforma: '\' su Windows, '/' su Android.
+    ///
+    /// MISURATO, non supposto. L'SDK, con piattaforma PC, ricava da solo la cartella dei blocchi
+    /// di splat cercando nel percorso il separatore di Windows:
+    ///  - percorso misto ("…/StreamingAssets\LCC/Caldana05/…", cio' che produce Path.Combine fra
+    ///    le cartelle di Unity, che usano '/', e il separatore di Windows): l'indice si apriva e
+    ///    compariva "Data loaded", ma la cartella ricavata finiva all'unico '\' presente, cioe'
+    ///    StreamingAssets invece di LCC/Caldana05 — blocchi mai trovati, splat invisibile, nessun
+    ///    errore;
+    ///  - percorso tutto '/': ArgumentOutOfRangeException in DataLoader (Substring con lunghezza
+    ///    negativa, cioe' separatore '\' non trovato).
+    /// GetFullPath riporta tutto al separatore della piattaforma, e su Windows sono '\' ovunque.
+    /// Sul visore il percorso e' gia' tutto '/', e li' l'SDK usa la piattaforma Quest.
+    /// Gli URL HTTP non passano di qui: l'SDK li tratta a parte, e li' '/' va benissimo.
+    /// </summary>
+    private string LocalPath(string root) =>
+        Path.GetFullPath(Path.Combine(root, localRelativePath));
 
     /// <summary>
     /// Applica i budget PRIMA di GetRender, nell'ordine prescritto dalla guida
@@ -229,6 +268,27 @@ public class LCCRendererVR : MonoBehaviour
                       "(VR: 600 k).");
         }
     }
+
+    [Header("Distanza di vista massima di questo luogo")]
+    [Tooltip("Tetto per AdaptiveFar in QUESTA scena (m). 0 = il tetto generale di AdaptiveFar. " +
+             "Nelle vie strette conviene basso (es. 150): lo sfondo e' coperto dalle case, e un " +
+             "Far altissimo, quando ci si gira verso un corridoio, costerebbe secondi di scatti " +
+             "prima che la regolazione lo riporti giu'. In piazza alto, per vedere l'ambiente.")]
+    [Min(0)] public float maxViewDistance = 0f;
+
+    [Header("Percorso di rendering su PC")]
+    [Tooltip("Solo Editor e build per PC: forza il percorso a blocchi (Chunk) anche con dati " +
+             "locali, come avviene sempre con HTTP. Con il percorso Full Load, scelto dall'SDK per " +
+             "i dati locali piu' piccoli, l'ambiente (env.sog) non compariva. Sul visore non ha " +
+             "effetto: li' l'SDK usa sempre il suo percorso mobile.")]
+    public bool forceChunkOnPc = true;
+
+    [Header("Ambiente")]
+    [Tooltip("Disegna l'AMBIENTE del rilievo: la nuvola a bassa precisione che riempie lo sfondo " +
+             "lontano (colline, cielo catturato). Era spento in modo fisso, eredita' dell'esempio " +
+             "XGRIDS. ATTENZIONE: e' comunque tagliato dal Far della camera, quindi con " +
+             "AdaptiveFar si vede solo fin dove la distanza di vista arriva.")]
+    public bool renderEnvironment = true;
 
     [Header("Rilascio")]
     [Tooltip("Chiama Dispose sul renderer quando la scena si scarica. Il buffer degli splat e' " +
@@ -278,7 +338,12 @@ public class LCCRendererVR : MonoBehaviour
             Debug.Log($"[LCCRendererVR] '{gameObject.scene.name}': SetDetailLevel({detailLevel}).");
         }
 
-        m_renderer.SetEnvironment(false);
+        // Prima era SetEnvironment(false) fisso, copiato dall'esempio XGRIDS: l'ambiente non
+        // compariva mai, qualunque fosse il dato. Ora decide la scena. Il manuale avverte che
+        // serve un dato che contenga i nodi di ambiente: se il rilievo non li ha, non cambia
+        // nulla e non e' un errore.
+        m_renderer.SetEnvironment(renderEnvironment);
+        Debug.Log($"[LCCRendererVR] '{gameObject.scene.name}': ambiente {(renderEnvironment ? "ACCESO" : "spento")}.");
 
         if (splatDepthWrite)
         {
@@ -287,6 +352,7 @@ public class LCCRendererVR : MonoBehaviour
                       "e la coda di rendering viene riaggiustata — la HUD dovrebbe restare davanti.");
         }
 
+        Loaded = true;
         Debug.Log("[LCCRendererVR] Data loaded");
     }
 }

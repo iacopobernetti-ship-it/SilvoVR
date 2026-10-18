@@ -89,8 +89,47 @@ namespace Artemis.Vr
                  "che cambia ogni volta che se ne aggiunge uno. Vuoto = prima registrata.")]
         [SerializeField] private string defaultTab = "Areas";
 
+        [Tooltip("Ordine delle schede da sinistra a destra, per titolo (es. Session, Places, " +
+                 "Climate, Tuning). Le schede non elencate vanno in fondo, nell'ordine in cui " +
+                 "nascono. Vuoto = ordine di arrivo.")]
+        [SerializeField] private string[] tabOrder = { };
+
         [Header("Dimensioni pannello (px a scala 0.001 = mm)")]
         [SerializeField] private Vector2 panelSize = new Vector2(440, 520);
+
+        [Tooltip("Compensa la scala EREDITATA dai genitori, cosi' il pannello misura davvero " +
+                 "Panel Size millimetri anche se l'oggetto su cui sta la HUD (o un suo padre) " +
+                 "ha una scala diversa da 1. Senza, un padre a scala 0.5 dimezza la HUD e " +
+                 "nell'Inspector della HUD non si vede nulla di diverso. Dove la scala e' gia' " +
+                 "1 non cambia niente.")]
+        [SerializeField] private bool compensateParentScale = true;
+
+        [Tooltip("Aggiunge alla striscia diagnostica una riga con le misure EFFETTIVE del " +
+                 "pannello: Panel Size in vigore, scala ereditata dai genitori, dimensione " +
+                 "finale in metri. In visore la console non si legge: e' qui che si vede " +
+                 "PERCHE' una scena mostra una HUD diversa dalle altre.")]
+        [SerializeField] private bool showPanelMetrics = true;
+
+        [Header("Altezze dei controlli (px)")]
+        [Tooltip("Altezza dei pulsanti messi direttamente in una pagina. 64 = 6.4 cm, comodo per il " +
+                 "poke; col raggio bastano 44-48. Dentro una riga decide la riga.")]
+        [SerializeField] private float buttonHeight = 64f;
+        [Tooltip("Altezza delle righe create SENZA indicare un'altezza (MakeRow senza secondo " +
+                 "argomento). Le schede che la indicano da se' non cambiano.")]
+        [SerializeField] private float rowHeight = 96f;
+        [Tooltip("Spazio verticale fra i controlli di una pagina. Le schede che lo impostano da " +
+                 "se' non cambiano.")]
+        [SerializeField] private float pageSpacing = 12f;
+
+        [Header("Diagnostica")]
+        [Tooltip("Mostra la fascia diagnostica in fondo al pannello: la striscia di VrHud e le " +
+                 "righe che vi aggiungono le sonde (frametime, distanza di vista). Spenta, le pagine " +
+                 "si prendono anche quello spazio. Si cambia anche in Play, dall'Inspector.")]
+        [SerializeField] private bool showDiagnostics = true;
+        [Tooltip("Altezza riservata in fondo alla fascia diagnostica (px). 44 = solo la striscia " +
+                 "di VrHud (4-42); 80 = piu' il frametime (44-78); 116 = piu' la distanza di vista " +
+                 "di AdaptiveFar (82-112). La barra comandi, se c'e', sta sopra questa fascia.")]
+        [SerializeField] private float diagnosticsHeight = 116f;
 
         [Header("Sempre in primo piano")]
         [Tooltip("Forza i materiali della UI a ZTest Always e coda di rendering in fondo: la HUD " +
@@ -102,6 +141,15 @@ namespace Artemis.Vr
         [SerializeField] private bool alwaysOnTop = true;
         [Tooltip("Coda di rendering per la UI. 4000 = Overlay, l'ultima delle code standard.")]
         [SerializeField] private int uiRenderQueue = 4000;
+
+        [Tooltip("Materiale che scrive SOLO profondita' (M_Occluder). Dietro il pannello si mette " +
+                 "un rettangolo invisibile con questo materiale: tutto cio' che si disegna dopo con " +
+                 "il test di profondita' (la sovrapposizione termica) resta dietro la HUD. La coda " +
+                 "di rendering non bastava: misurato, i colori finivano sopra la HUD sia con la HUD " +
+                 "a 4500 sia con la sovrapposizione a 3900. Vuoto = nessun blocco. ATTENZIONE: vale " +
+                 "finche' la HUD sta piu' vicina della distanza minima della sovrapposizione " +
+                 "(Min Distance di ThermalOverlay, 1 m; la HUD sta a 0.7 m).")]
+        [SerializeField] private Material depthBlockMaterial;
 
         [Header("Stile")]
         [SerializeField] private Color panelColor     = new Color(0.09f, 0.10f, 0.12f, 0.94f);
@@ -115,15 +163,29 @@ namespace Artemis.Vr
         public Color ButtonColor => buttonColor;
         public Color ActiveColor => activeColor;
 
+        /// <summary>Le sonde che scrivono nella fascia in basso lo leggono per sapere se mostrarsi:
+        /// un interruttore solo per tutta la diagnostica, invece di uno per sonda.</summary>
+        public bool ShowDiagnostics => showDiagnostics;
+
+        /// <summary>
+        /// Una nota breve che qualunque componente puo' far comparire nella striscia diagnostica,
+        /// in coda alla seconda riga. STATICA: sopravvive al cambio scena, cosi' un esito
+        /// misurato in Base (il riscaldamento degli splat) si legge ancora in piazza. In visore
+        /// il log non si legge: e' qui che le misure devono arrivare.
+        /// </summary>
+        public static string Note { get; set; } = "";
+
         public static VrHud Instance { get; private set; }
 
         private Canvas canvas;
+        private RectTransform panelRt;      // il rettangolo del pannello: dimensione e scala
         private RectTransform tabBar;
         private RectTransform commandBar;
         private RectTransform pageArea;
         private EventSystem mine;
         private TMP_Text diagnostics;
         private float nextDiag;
+        private bool? appliedDiagnostics;   // null = layout mai applicato
         private Transform head;
         private Transform body;          // XR Origin: il "corpo" del giocatore
         private float nextBodySearch;
@@ -132,8 +194,12 @@ namespace Artemis.Vr
         private bool snapNext;
         private bool following;      // isteresi: sto rientrando davanti alla testa?
 
-        private class Tab { public Button button; public Image image; public RectTransform page; }
+        // wanted = la scheda vuole esistere (lo decide chi l'ha creata, es. Tuning con Show Tab).
+        // La visibilita' EFFETTIVA dipende anche dal blocco sulla scheda Session: due motivi
+        // indipendenti per nascondere, tenuti separati perche' uno non cancelli l'altro.
+        private class Tab { public Button button; public Image image; public RectTransform page; public bool wanted = true; }
         private readonly Dictionary<string, Tab> tabs = new Dictionary<string, Tab>();
+        private string lockedTab;   // null = nessun blocco
 
         // ------------------------------------------------------------------ lifecycle
 
@@ -167,11 +233,16 @@ namespace Artemis.Vr
         {
             Follow();
 
+            // Controllato a ogni frame (costa un confronto) perche' l'interruttore si usa anche in
+            // Play dall'Inspector: la pagina deve allargarsi o restringersi subito.
+            if (appliedDiagnostics != showDiagnostics) ApplyDiagnosticsLayout();
+
             // L'EventSystem va sorvegliato di continuo, non solo a sceneLoaded: gli intrusi
             // possono nascere qualche frame DOPO il caricamento della scena.
             if (Time.time >= nextDiag)
             {
                 nextDiag = Time.time + 0.5f;
+                EnforcePanelSize();
                 EnsureEventSystem();
                 EnsureEventCamera();
                 if (alwaysOnTop) ApplyAlwaysOnTop();
@@ -227,6 +298,7 @@ namespace Artemis.Vr
             uiTopMaterial = new Material(sh) { name = "VrHud_AlwaysOnTop" };
             uiTopMaterial.SetInt(GuiZTestId, (int)UnityEngine.Rendering.CompareFunction.Always);
             uiTopMaterial.renderQueue = uiRenderQueue;
+
         }
 
         /// L'EVENT CAMERA del canvas world-space: e' la camera con cui il raycaster UI
@@ -296,10 +368,26 @@ namespace Artemis.Vr
             var names = new System.Text.StringBuilder();
             foreach (var kv in tabs) { if (names.Length > 0) names.Append(','); names.Append(kv.Key); }
 
+            // Terza riga: le misure del pannello. In visore non c'e' console, e la domanda
+            // "perche' in questa scena la HUD e' diversa" si risponde solo con tre numeri:
+            // il Panel Size che QUESTA istanza ha davvero (se e' diverso dall'Inspector che si
+            // sta guardando, c'e' un override serializzato su questa scena), la scala ereditata
+            // dai padri (se non e' 1,1,1 la causa e' il Transform di un altro oggetto, e se non
+            // e' UNIFORME cambia anche il rapporto d'aspetto) e la dimensione finale in metri.
+            string panelLine = "";
+            if (showPanelMetrics && panelRt != null)
+            {
+                Vector3 inh = transform.lossyScale;
+                Vector3 eff = panelRt.lossyScale;
+                panelLine = $"\npanel {panelSize.x:F0}x{panelSize.y:F0} px · padri " +
+                            $"({inh.x:F2},{inh.y:F2},{inh.z:F2}) · " +
+                            $"{panelSize.x * eff.x:F2}x{panelSize.y * eff.y:F2} m";
+            }
+
             diagnostics.text =
                 $"scene {SceneManager.GetActiveScene().name} · ES {esCount} · module {(hasModule ? "ok" : "MISSING")} · " +
                 $"cam {(cam == null ? "NULL" : cam.name)} · eventCam {eventCam} · layer {layer}\n" +
-                $"tabs [{names}]";
+                $"tabs [{names}]" + (string.IsNullOrEmpty(Note) ? "" : $" · {Note}") + panelLine;
             diagnostics.color = (esCount == 1 && hasModule)
                 ? new Color(0.6f, 1f, 0.6f, 0.9f)      // verde: configurazione sana
                 : new Color(1f, 0.55f, 0.45f, 0.95f);  // rosso: ecco perche' non risponde
@@ -326,15 +414,15 @@ namespace Artemis.Vr
             commandBar = go.GetComponent<RectTransform>();
             commandBar.anchorMin = new Vector2(0, 0); commandBar.anchorMax = new Vector2(1, 0);
             commandBar.pivot = new Vector2(0.5f, 0);
-            commandBar.offsetMin = new Vector2(8, 46); commandBar.offsetMax = new Vector2(-8, 110);
 
             var hlg = go.GetComponent<HorizontalLayoutGroup>();
             hlg.spacing = 8;
             hlg.childControlWidth = true; hlg.childControlHeight = true;
             hlg.childForceExpandWidth = true; hlg.childForceExpandHeight = true;
 
-            // Le pagine si accorciano per far posto: la barra non deve coprirle.
-            pageArea.offsetMin = new Vector2(0, 114);
+            // Posizione della barra e accorciamento delle pagine: li decide il layout della fascia
+            // in basso, che sa quanto spazio occupa la diagnostica in questo momento.
+            ApplyDiagnosticsLayout();
             return commandBar;
         }
 
@@ -360,7 +448,7 @@ namespace Artemis.Vr
             pageRt.anchorMin = Vector2.zero; pageRt.anchorMax = Vector2.one;
             pageRt.offsetMin = new Vector2(16, 16); pageRt.offsetMax = new Vector2(-16, -16);
             var vlg = pageGo.GetComponent<VerticalLayoutGroup>();
-            vlg.childAlignment = TextAnchor.UpperCenter; vlg.spacing = 12f;
+            vlg.childAlignment = TextAnchor.UpperCenter; vlg.spacing = pageSpacing;
             vlg.childControlWidth = true; vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
             pageGo.SetActive(false);
@@ -371,6 +459,14 @@ namespace Artemis.Vr
             tab.button.onClick.AddListener(() => SelectTab(key));
             tabs[title] = tab;
 
+            // Al suo posto subito, non in coda: l'ordine di arrivo dipende da quale componente
+            // esegue per primo il proprio Update, e Unity non lo garantisce.
+            ApplyTabOrder();
+
+            // Una scheda che nasce durante un blocco deve nascere gia' nascosta: i pannelli si
+            // costruiscono in ordine sparso, e spesso DOPO che la scheda Session ha bloccato.
+            ApplyTabVisibility();
+
             // La scheda di partenza e' quella dichiarata, non la prima arrivata. Se non e'
             // ancora stata registrata si tiene aperta la prima, e si passa a quella dichiarata
             // appena compare: cosi' l'ordine dei componenti non conta piu'.
@@ -380,9 +476,93 @@ namespace Artemis.Vr
             return pageRt;
         }
 
+        /// <summary>
+        /// Rimette i pulsanti delle schede nell'ordine di tabOrder.
+        ///
+        /// Perche' esiste: ogni pannello crea la propria scheda appena trova la HUD, e la barra
+        /// le accodava nell'ordine di arrivo — cioe' nell'ordine in cui Unity chiama gli Update
+        /// di componenti diversi, che non e' garantito. Bastava togliere e rimettere un componente
+        /// sull'oggetto App per vedere le schede cambiare posto. Qui l'ordine e' una scelta
+        /// scritta nell'Inspector della HUD, dove la si cerca.
+        ///
+        /// Le schede elencate vanno in testa nell'ordine dell'elenco; le altre scivolano dopo,
+        /// mantenendo fra loro l'ordine di arrivo. Si rifa' a ogni scheda nuova, perche' quelle
+        /// elencate possono nascere in qualunque momento.
+        /// </summary>
+        private void ApplyTabOrder()
+        {
+            if (tabOrder == null || tabOrder.Length == 0 || tabBar == null) return;
+            int slot = 0;
+            foreach (var t in tabOrder)
+            {
+                if (string.IsNullOrWhiteSpace(t) || !tabs.TryGetValue(t.Trim(), out var tab)) continue;
+                tab.button.transform.SetSiblingIndex(slot++);
+            }
+        }
+
+        /// <summary>
+        /// Mostra o nasconde una scheda: pulsante e pagina. Serve alle schede di servizio (per
+        /// esempio Tuning) che devono poter sparire senza togliere il componente che le crea.
+        /// Se si nasconde la scheda aperta, si apre quella di partenza, o la prima visibile.
+        /// </summary>
+        public void SetTabVisible(string title, bool visible)
+        {
+            if (!tabs.TryGetValue(title, out var tab) || tab.wanted == visible) return;
+            tab.wanted = visible;
+            ApplyTabVisibility();
+        }
+
+        /// <summary>
+        /// Lascia visibile UNA sola scheda (tipicamente Session, finche' non si e' in visita).
+        /// Gli altri pannelli non devono saperne niente: continuano a costruirsi come sempre, ed
+        /// e' la HUD a non mostrarli. E' il motivo per cui il blocco sta qui e non in ogni
+        /// pannello — un pannello aggiunto domani sarebbe il primo a dimenticarsene.
+        /// </summary>
+        public void LockToTab(string title)
+        {
+            if (lockedTab == title) return;
+            lockedTab = title;
+            ApplyTabVisibility();
+            if (tabs.ContainsKey(title)) SelectTab(title);
+        }
+
+        /// <summary>Toglie il blocco: ricompaiono tutte le schede che vogliono esistere.</summary>
+        public void Unlock()
+        {
+            if (lockedTab == null) return;
+            lockedTab = null;
+            ApplyTabVisibility();
+        }
+
+        /// Ricalcola chi si vede. Se la pagina aperta e' finita nascosta se ne apre un'altra: la
+        /// scheda bloccata, poi quella di partenza, poi la prima visibile.
+        private void ApplyTabVisibility()
+        {
+            string open = null;
+            foreach (var kv in tabs)
+            {
+                bool show = kv.Value.wanted && (lockedTab == null || kv.Key == lockedTab);
+                if (kv.Value.button.gameObject.activeSelf != show) kv.Value.button.gameObject.SetActive(show);
+                if (!show && kv.Value.page.gameObject.activeSelf) kv.Value.page.gameObject.SetActive(false);
+                if (show && kv.Value.page.gameObject.activeSelf) open = kv.Key;
+            }
+            if (open != null) return;
+
+            string next = null;
+            if (lockedTab != null && IsShown(lockedTab)) next = lockedTab;
+            else if (!string.IsNullOrWhiteSpace(defaultTab) && IsShown(defaultTab)) next = defaultTab;
+            else foreach (var kv in tabs) if (IsShown(kv.Key)) { next = kv.Key; break; }
+            if (next != null) SelectTab(next);
+        }
+
+        private bool IsShown(string title) =>
+            tabs.TryGetValue(title, out var tab) && tab.button.gameObject.activeSelf;
+
         public void SelectTab(string title)
         {
-            if (!tabs.ContainsKey(title)) return;
+            // Una scheda nascosta non si apre: altrimenti la pagina comparirebbe senza il suo
+            // pulsante, e non ci sarebbe modo di capire dove si e'.
+            if (!IsShown(title)) return;
             foreach (var kv in tabs)
             {
                 bool on = kv.Key == title;
@@ -403,7 +583,7 @@ namespace Artemis.Vr
             var le = go.AddComponent<LayoutElement>();
             // 64 px = 6.4 cm: comodo da centrare col dito. Piu' basso frustra il poke.
             // Dentro una MakeRow e' la riga a decidere l'altezza (childForceExpandHeight).
-            le.preferredHeight = 64; le.flexibleWidth = 1; le.flexibleHeight = 1;
+            le.preferredHeight = buttonHeight; le.flexibleWidth = 1; le.flexibleHeight = 1;
 
             AddText(go.transform, label, 24, FontStyles.Bold);
 
@@ -424,8 +604,12 @@ namespace Artemis.Vr
         /// lunghi e stretti, che in visore sono difficili da centrare col ray — due o tre per
         /// riga vengono piu' quadrati e quindi piu' facili da colpire.
         /// </summary>
-        public RectTransform MakeRow(Transform parent, float height = 96f)
+        public RectTransform MakeRow(Transform parent, float height = -1f)
         {
+            // Senza altezza indicata vale quella dell'Inspector (Row Height): cosi' le schede
+            // costruite con i valori di base si regolano da qui, senza toccarne il codice.
+            if (height <= 0f) height = rowHeight;
+
             var go = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             go.transform.SetParent(parent, false);
 
@@ -687,9 +871,9 @@ namespace Artemis.Vr
             canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
 
-            var rt = canvas.GetComponent<RectTransform>();
-            rt.sizeDelta = panelSize;
-            rt.localScale = Vector3.one * 0.001f;   // 1000 px = 1 m
+            panelRt = canvas.GetComponent<RectTransform>();
+            EnforcePanelSize();
+            LogPanelOnce();
 
             var bg = new GameObject("Bg", typeof(RectTransform), typeof(Image));
             bg.transform.SetParent(go.transform, false);
@@ -700,6 +884,7 @@ namespace Artemis.Vr
             bgImg.color = panelColor;
             bgImg.raycastTarget = true;             // sfondo per i raggi: niente click-through
             AddBorder(bg, panelBorder);
+            BuildDepthBlock(go.transform);
 
 
             var barGo = new GameObject("TabBar", typeof(RectTransform), typeof(HorizontalLayoutGroup));
@@ -731,6 +916,135 @@ namespace Artemis.Vr
             diagnostics.alignment = TextAlignmentOptions.Center;
             diagnostics.raycastTarget = false;
             diagnostics.text = "";
+
+            // Auto-dimensionamento: con la riga delle misure del pannello le righe diventano
+            // tre e a corpo fisso uscirebbero dalla fascia. Cosi' il testo si stringe quanto
+            // basta invece di sbordare sulle righe delle sonde.
+            diagnostics.enableAutoSizing = true;
+            diagnostics.fontSizeMax = 13;
+            diagnostics.fontSizeMin = 8;
+
+            ApplyDiagnosticsLayout();
+        }
+
+        /// <summary>
+        /// Rimette il pannello alle dimensioni dell'Inspector, e ANNULLA la scala ereditata dai
+        /// genitori. Chiamata alla costruzione e poi ogni mezzo secondo con le altre guardie.
+        ///
+        /// Perche' riapplicarla e non farla una volta sola: il pannello e' figlio di questo
+        /// oggetto, quindi eredita la scala di tutta la catena sopra di lui. Se l'oggetto cambia
+        /// padre, o un padre viene scalato dopo la costruzione — succede con i rig XR, che si
+        /// montano a scena avviata — il pannello cambia dimensione dopo che BuildFrame ha finito,
+        /// e nessuno lo rimette a posto. E' esattamente il sintomo "l'Inspector dice 440x520 ma
+        /// questa scena mostra un pannello diverso".
+        ///
+        /// La compensazione e' PER ASSE, non uniforme: una scala ereditata NON uniforme (es. x
+        /// 1.5, y 1) non rimpicciolisce il pannello, ne cambia il RAPPORTO D'ASPETTO — un
+        /// pannello verticale diventa orizzontale. Guardando solo l'Inspector della HUD non si
+        /// vede nulla di strano, perche' la causa sta nel Transform di un altro oggetto.
+        /// </summary>
+        private void EnforcePanelSize()
+        {
+            if (panelRt == null) return;
+
+            if (panelRt.sizeDelta != panelSize) panelRt.sizeDelta = panelSize;
+
+            Vector3 inherited = transform.lossyScale;          // 1000 px = 1 m, al netto dei padri
+            Vector3 want = compensateParentScale
+                ? new Vector3(0.001f / Safe(inherited.x), 0.001f / Safe(inherited.y), 0.001f / Safe(inherited.z))
+                : Vector3.one * 0.001f;
+
+            if ((panelRt.localScale - want).sqrMagnitude > 1e-12f) panelRt.localScale = want;
+        }
+
+        private static float Safe(float v) => Mathf.Abs(v) > 1e-5f ? v : 1f;
+
+        /// <summary>
+        /// Una riga in console alla costruzione, con TUTTO quello che decide la dimensione del
+        /// pannello. In Editor la console si legge, e questa riga chiude la domanda "perche' in
+        /// questa scena la HUD e' diversa" senza altri tentativi:
+        ///
+        ///  - PANEL SIZE e' il valore che QUESTA istanza ha serializzato. Se non e' quello che
+        ///    si legge nell'Inspector del prefab, c'e' un OVERRIDE su questa scena: nell'Inspector
+        ///    il campo e' in grassetto con la barra blu, e si toglie con tasto destro > Revert.
+        ///    E' la causa piu' probabile, perche' sopravvive a qualunque modifica del codice;
+        ///  - la CATENA DEI PADRI con la scala di ciascuno dice se la causa e' invece il
+        ///    Transform di un altro oggetto, e QUALE: una scala non uniforme (es. 1.5, 1, 1) non
+        ///    rimpicciolisce il pannello, ne cambia il rapporto d'aspetto, e un pannello
+        ///    verticale diventa orizzontale;
+        ///  - la MISURA FINALE in metri e' il controllo: deve valere panelSize/1000.
+        /// </summary>
+        private void LogPanelOnce()
+        {
+            var chain = new System.Text.StringBuilder();
+            for (var t = transform; t != null; t = t.parent)
+            {
+                var s = t.localScale;
+                chain.Insert(0, $"  {t.name} scale ({s.x:F3}, {s.y:F3}, {s.z:F3})\n");
+            }
+
+            Vector3 eff = panelRt.lossyScale;
+            Debug.Log($"[VrHud] PANNELLO scena '{gameObject.scene.name}': " +
+                      $"Panel Size {panelSize.x:F0} x {panelSize.y:F0} px · " +
+                      $"scala ereditata {transform.lossyScale} · " +
+                      $"compensazione {(compensateParentScale ? "ON" : "OFF")} · " +
+                      $"misura finale {panelSize.x * eff.x:F3} x {panelSize.y * eff.y:F3} m " +
+                      $"(attesa {panelSize.x / 1000f:F3} x {panelSize.y / 1000f:F3} m)\n" +
+                      $"catena dei padri (dall'alto):\n{chain}");
+        }
+
+        /// <summary>
+        /// Riserva in fondo alle pagine lo spazio della fascia diagnostica, oppure lo restituisce.
+        ///
+        /// Perche' una riserva fissa e non calcolata dalle righe presenti: le righe delle sonde
+        /// (FrameTimeProbe, AdaptiveFar) nascono come figlie della canvas senza che VrHud le
+        /// conosca, ed e' giusto cosi' — si tolgono cancellando un componente. Con l'altezza
+        /// riservata le pagine non ci finiscono sotto: prima la scheda Climate si sovrapponeva
+        /// al frametime, perche' le pagine contavano solo la striscia di VrHud.
+        /// </summary>
+        private void ApplyDiagnosticsLayout()
+        {
+            if (pageArea == null || diagnostics == null) return;
+            appliedDiagnostics = showDiagnostics;
+
+            diagnostics.gameObject.SetActive(showDiagnostics);
+
+            float bottom = showDiagnostics ? diagnosticsHeight : 8f;
+
+            // La barra dei comandi (SilvoVR) sta SOPRA la fascia diagnostica, non dentro: prima
+            // aveva una quota fissa (46-110 px), pensata per la sola striscia di VrHud, e le righe
+            // delle sonde (frametime 44-78, distanza di vista 82-112) le finivano sotto.
+            if (commandBar != null)
+            {
+                commandBar.offsetMin = new Vector2(8, bottom + 4);
+                commandBar.offsetMax = new Vector2(-8, bottom + 68);
+                bottom += 72;
+            }
+            pageArea.offsetMin = new Vector2(0, bottom);
+        }
+
+        /// <summary>
+        /// Rettangolo invisibile grande quanto il pannello, 2 mm dietro, che scrive solo
+        /// profondita'. E' disegnato con gli opachi (coda Geometry-100 del materiale), cioe' prima
+        /// di tutto il trasparente: non dipende dall'ordine in cui la canvas viene disegnata, che
+        /// e' proprio la cosa che la coda non riusciva a governare. Il collider del Quad si toglie:
+        /// fermerebbe i raggi dei controller e del teletrasporto.
+        /// </summary>
+        private void BuildDepthBlock(Transform canvasT)
+        {
+            if (depthBlockMaterial == null) return;
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "DepthBlock";
+            Destroy(quad.GetComponent<Collider>());
+            quad.layer = canvasT.gameObject.layer;
+            quad.transform.SetParent(canvasT, false);
+            quad.transform.localPosition = new Vector3(0f, 0f, 2f);        // 2 mm dietro il pannello
+            quad.transform.localRotation = Quaternion.identity;
+            quad.transform.localScale = new Vector3(panelSize.x, panelSize.y, 1f);
+            var mr = quad.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = depthBlockMaterial;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
         }
 
         /// Bordo via Outline: 2 px bastano a staccare un rettangolo dall'altro — senza,
@@ -758,7 +1072,11 @@ namespace Artemis.Vr
             t.fontSizeMax = size;
             t.fontSizeMin = Mathf.Max(9f, size * 0.45f);
             t.enableWordWrapping = true;
-            t.overflowMode = TextOverflowModes.Truncate;
+            // OVERFLOW e non Truncate: con Truncate una riga che non sta tutta in altezza NON SI
+            // DISEGNA AFFATTO, e un pulsante schiacciato dal layout resta senza scritta e senza
+            // nessun segno del perche'. Cosi' la scritta c'e' sempre: se sborda, si vede che e'
+            // il pulsante a essere troppo basso.
+            t.overflowMode = TextOverflowModes.Overflow;
 
             t.raycastTarget = false;                // il click lo prende il pulsante, non il testo
             var r = t.rectTransform;

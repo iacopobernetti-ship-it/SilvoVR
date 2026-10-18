@@ -139,6 +139,8 @@ GameObject:
   - component: {fileID: 7917810450227838553}
   - component: {fileID: 7124169272037603662}
   - component: {fileID: 2777304861528326542}
+  - component: {fileID: 2910049614857436162}
+  - component: {fileID: 1151152344459620969}
   m_Layer: 0
   m_Name: App
   m_TagString: Untagged
@@ -189,9 +191,23 @@ MonoBehaviour:
   leftControllerName: Left Controller
   rightControllerName: Right Controller
   defaultTab: Areas
-  panelSize: {x: 500, y: 500}
+  tabOrder:
+  - Areas
+  - Survey
+  - Inventory
+  - Marking
+  - Tuning
+  panelSize: {x: 500, y: 600}
+  compensateParentScale: 1
+  showPanelMetrics: 1
+  buttonHeight: 64
+  rowHeight: 96
+  pageSpacing: 12
+  showDiagnostics: 1
+  diagnosticsHeight: 116
   alwaysOnTop: 0
   uiRenderQueue: 4000
+  depthBlockMaterial: {fileID: 0}
   panelColor: {r: 0.05, g: 0.05, b: 0.06, a: 0.85}
   panelBorder: {r: 0.55, g: 0.58, b: 0.62, a: 1}
   buttonColor: {r: 0.16, g: 0.16, b: 0.18, a: 0.92}
@@ -428,6 +444,70 @@ MonoBehaviour:
   budgetMs: 13.9
   windowSeconds: 0.5
   show: 1
+--- !u!114 &2910049614857436162
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8551464854873973653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f875de91a28d524494e93f3d9b4cf3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Vr.AdaptiveFar
+  targetMs: 13.9
+  minFar: 20
+  maxFar: 15000
+  startFar: 30
+  windowSeconds: 0.25
+  downFactor: 0.8
+  spikeFactor: 0.5
+  upMetersPerSecond: 4
+  upRelativePerSecond: 0.2
+  settleSeconds: 1.5
+  pauseMs: 1000
+  showInHud: 1
+--- !u!114 &1151152344459620969
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8551464854873973653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 72af01c6a15ef114984d477510cc807b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Artemis.EditorTools.RenderTuningProbe
+  tabTitle: Tuning
+  showTab: 1
+  onlyInScenesContaining:
+  - Silvo
+  scaleStep: 0.1
+  scaleMin: 0.5
+  scaleMax: 1
+  nearSteps:
+  - 0.01
+  - 0.05
+  - 0.1
+  - 0.2
+  - 0.3
+  lodMin: 0
+  lodMax: 5
+  budgetSteps: 0a000000140000001e000000280000003c0000005000000064000000
+  farSteps:
+  - 20
+  - 30
+  - 50
+  - 75
+  - 100
+  - 150
+  - 200
+  - 300
+  - 500
+  - 1000
+  - 15000
 --- !u!1001 &3505568972668490914
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -523,6 +603,10 @@ PrefabInstance:
     - target: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2449787133337329425, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      propertyPath: m_RaycastMask.m_Bits
+      value: 2147483745
       objectReference: {fileID: 0}
     - target: {fileID: 2449787133337329438, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       propertyPath: m_Parameters.widthMultiplier
