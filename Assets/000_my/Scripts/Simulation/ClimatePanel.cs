@@ -25,10 +25,16 @@ namespace Artemis.Regeneration
     ///                   rinnovazione che si vedra' nelle buche.
     /// I valori grezzi restano nel log di FutureClimateClient, dove servono per la taratura.
     ///
+    /// PUBBLICAZIONE PER RICONCILIAZIONE, non per evento. Prima il docente pubblicava solo in
+    /// OnClimateUpdated, che parte soltanto se la chiamata all'API riesce: se falliva, o se il
+    /// primo fetch finiva prima dell'iscrizione, gli studenti restavano ai valori iniziali di
+    /// SessionState (ssp245, 2041) mentre il docente — che legge il proprio client — vedeva
+    /// tutto giusto. Ora a ogni Refresh il docente confronta il proprio stato con quello
+    /// condiviso e lo riallinea se differisce: la scelta (scenario, decade) arriva subito agli
+    /// studenti, gli indici appena ci sono.
+    ///
     /// La chiamata all'API e' asincrona: durante l'attesa i valori PRECEDENTI restano a schermo
-    /// con un puntino di attesa accanto, invece di lasciare il pannello vuoto con la sola scritta
-    /// "querying the climate service…" — che era tutto cio' che si vedeva, e non diceva nulla
-    /// del bosco.
+    /// con un puntino di attesa accanto, invece di lasciare il pannello vuoto.
     /// </summary>
     public class ClimatePanel : MonoBehaviour
     {
@@ -108,8 +114,7 @@ namespace Artemis.Regeneration
             Refresh();
         }
 
-        /// Solo il docente sceglie. Agli studenti i selettori spariscono: vedere quale scenario
-        /// e' in vigore fa parte della lezione, poterlo cambiare no.
+        /// Solo chi ha il comando sceglie (docente, o chi lavora da solo).
         private void SelectScenario(string ssp)
         {
             if (client == null || !VrSession.CanCommand) return;
@@ -124,25 +129,49 @@ namespace Artemis.Regeneration
             client.SetDecade(start);
         }
 
-        /// Il docente pubblica l'esito: gli studenti non interrogano mai l'API. Da oggi pubblica
-        /// anche i due indici che spiegano l'aridita', altrimenti la HUD dello studente potrebbe
-        /// mostrare solo il risultato senza le ragioni.
+        /// Arrivo di un dato climatico dal PROPRIO client. La pubblicazione verso gli studenti
+        /// non sta piu' qui ma in Refresh (vedi PublishIfChanged).
         private void OnUpdated()
         {
             waiting = false;
-            var st = SessionState.Instance;
-            if (st != null && st.IsSpawned && VrSession.IsTeacher && client != null)
-                st.SetClimate(client.Scenario, client.StartYear, client.EndYear, client.Aridity01,
-                              client.SummerMeanTempC, client.DeMartonneSummer);
 
             // Se una martellata c'e' gia', il nuovo scenario si applica SUBITO alle buche
-            // esistenti invece che al prossimo taglio. Gli studenti ci arrivano per un'altra
-            // strada — SetSharedClimate sul loro StandBuilder — ma il docente e chi lavora da
-            // solo non passano di li', perche' sono la FONTE del dato e non il destinatario.
-            var b = FindFirstObjectByType<StandBuilder>();
-            if (b != null && b.FelledCount > 0) b.ReapplyClimate();
+            // esistenti. Solo per chi e' FONTE del dato (docente, o chi lavora da solo): lo
+            // studente riceve il clima della classe da SetSharedClimate sul suo StandBuilder, e
+            // riapplicare qui il clima del PROPRIO client sovrascriverebbe quello condiviso.
+            if (VrSession.CanCommand)
+            {
+                var b = FindFirstObjectByType<StandBuilder>();
+                if (b != null && b.FelledCount > 0) b.ReapplyClimate();
+            }
 
             Refresh();
+        }
+
+        /// <summary>
+        /// Il docente riallinea lo stato condiviso al proprio, se differisce. Scenario e decade
+        /// passano sempre — sono cio' che lo studente deve vedere illuminato anche se l'API non
+        /// risponde. Senza dati: l'aridita' condivisa resta quella che c'era (uno 0 darebbe la
+        /// rinnovazione massima nelle buche degli studenti) e gli indici a zero tengono
+        /// HasClimateData falso, cosi' lo studente legge "attesa" e non numeri inventati.
+        /// Costo trascurabile: sei confronti ogni 0,3 s, e una scrittura solo quando cambia qualcosa.
+        /// </summary>
+        private void PublishIfChanged(SessionState st)
+        {
+            bool has   = client.HasData;
+            float arid = has ? Mathf.Clamp01(client.Aridity01) : st.Aridity.Value;
+            float tS   = has ? client.SummerMeanTempC  : 0f;
+            float dm   = has ? client.DeMartonneSummer : 0f;
+
+            bool same = st.Scenario.Value.ToString() == client.Scenario
+                     && st.StartYear.Value == client.StartYear
+                     && st.EndYear.Value   == client.EndYear
+                     && Mathf.Approximately(st.Aridity.Value, arid)
+                     && Mathf.Approximately(st.SummerTempC.Value, tS)
+                     && Mathf.Approximately(st.DeMartonneSummer.Value, dm);
+            if (same) return;
+
+            st.SetClimate(client.Scenario, client.StartYear, client.EndYear, arid, tS, dm);
         }
 
         private void Refresh()
@@ -150,18 +179,18 @@ namespace Artemis.Regeneration
             var hud = VrHud.Instance;
             if (hud == null || client == null || !built) return;
 
-            // In sessione lo stato mostrato e' quello CONDIVISO, non quello del proprio client:
-            // uno studente non interroga l'API, quindi il suo FutureClimateClient e' fermo ai
-            // valori iniziali e mostrerebbe una scelta che non e' quella della classe.
             var st = SessionState.Instance;
-            bool shared = st != null && st.IsSpawned && !VrSession.IsTeacher;
+            bool inSession = st != null && st.IsSpawned;
 
-            // I selettori si VEDONO SEMPRE, anche allo studente: qui non sono un comando, sono
-            // l'informazione principale della scheda. Sapere quale scenario e quale decade sono
-            // in vigore fa parte della lezione — e' il parametro sotto cui si sta osservando il
-            // bosco — mentre poterli cambiare no. Nascondendoli, lo studente non aveva modo di
-            // sapere cosa stesse guardando; e siccome lo stato mostrato viene dalla sessione, si
-            // aggiorna da solo appena il docente cambia scelta.
+            // Il docente e' la fonte: prima riallinea lo stato condiviso, poi disegna.
+            if (inSession && VrSession.IsTeacher) PublishIfChanged(st);
+
+            // In sessione lo studente mostra lo stato CONDIVISO, non quello del proprio client:
+            // il suo FutureClimateClient non segue le scelte del docente.
+            bool shared = inSession && !VrSession.IsTeacher;
+
+            // I selettori si VEDONO SEMPRE, anche allo studente: sono l'informazione principale
+            // della scheda (il parametro sotto cui si osserva il bosco). Poterli premere no.
             bool canPick = VrSession.CanCommand;
             foreach (var b in pickerButtons) if (b != null) b.interactable = canPick;
             if (sspTitle != null)
@@ -174,8 +203,7 @@ namespace Artemis.Regeneration
             int curEnd   = shared ? st.EndYear.Value   : client.EndYear;
 
             // Il verde marca sempre la scelta in vigore, per tutti. Le altre voci restano piu'
-            // spente per chi non puo' sceglierle, cosi' si capisce a colpo d'occhio che sono da
-            // leggere e non da premere.
+            // spente per chi non puo' sceglierle: si capisce che sono da leggere, non da premere.
             Color idle = canPick ? hud.ButtonColor : new Color(0.16f, 0.16f, 0.16f, 1f);
             foreach (var kv in sspImages)
                 kv.Value.color = kv.Key == curScenario ? hud.ActiveColor : idle;
@@ -187,21 +215,21 @@ namespace Artemis.Regeneration
             // --- i tre indici, dalla fonte giusta ---------------------------------------------
             bool hasData = shared ? st.HasClimateData : client.HasData;
             float tSummer = shared ? st.SummerTempC.Value      : client.SummerMeanTempC;
-            float dm      = shared ? st.DeMartonneSummer.Value : client.DeMartonneSummer;
-            float arid    = shared ? st.Aridity.Value          : client.Aridity01;
+            float dmS     = shared ? st.DeMartonneSummer.Value : client.DeMartonneSummer;
+            float aridS   = shared ? st.Aridity.Value          : client.Aridity01;
 
             if (!hasData)
             {
                 SetLine(indicesLabel, "");
                 SetLine(aridityLabel, "");
                 SetLine(statusLabel, waiting ? "querying the climate service…"
-                                             : (shared ? "waiting for the teacher's scenario"
+                                             : (shared ? "waiting for the climate data"
                                                        : "no climate data yet"));
                 return;
             }
 
-            SetLine(indicesLabel, $"summer T {tSummer:F1} °C     De Martonne {dm:F1}");
-            SetLine(aridityLabel, $"aridity  {arid:F2}" + Bar(arid));
+            SetLine(indicesLabel, $"summer T {tSummer:F1} °C     De Martonne {dmS:F1}");
+            SetLine(aridityLabel, $"aridity  {aridS:F2}" + Bar(aridS));
 
             SetLine(statusLabel, waiting ? "updating…"
                                : shared ? "the teacher sets the scenario for the class"
@@ -211,8 +239,7 @@ namespace Artemis.Regeneration
         /// <summary>
         /// Scrive un'etichetta E le da' l'altezza che le serve. VrHud.MakeLabel fissa
         /// preferredHeight a UNA riga, ma quando TMP manda a capo un testo lungo la seconda riga
-        /// finisce sopra l'etichetta successiva — ed e' quello che rendeva illeggibile il
-        /// pannello sul visore piu' affollato. Vuota = altezza zero, niente buchi.
+        /// finisce sopra l'etichetta successiva. Vuota = altezza zero, niente buchi.
         /// </summary>
         private static void SetLine(TMP_Text t, string text)
         {
@@ -235,10 +262,8 @@ namespace Artemis.Regeneration
         }
 
         /// <summary>
-        /// Barretta di dieci tacche accanto all'aridita'. Un numero fra 0 e 1 non dice da solo
-        /// se e' tanto o poco, e in aula lo si guarda da lontano: la lunghezza si legge in un
-        /// colpo d'occhio anche senza mettere a fuoco la cifra, ed e' cio' che rende immediato
-        /// il confronto fra due scenari.
+        /// Barretta di dieci tacche accanto all'aridita': in aula la si guarda da lontano, e la
+        /// lunghezza si legge in un colpo d'occhio anche senza mettere a fuoco la cifra.
         /// </summary>
         private static string Bar(float v01)
         {

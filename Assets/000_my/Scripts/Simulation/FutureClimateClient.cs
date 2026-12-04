@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Networking;
+using Artemis.Session;
 
 namespace Artemis.Regeneration
 {
@@ -124,7 +125,9 @@ namespace Artemis.Regeneration
             }
         }
 #endif
-        private void Start() { if (fetchOnStart) Fetch(); }
+        /// Lo studente non interroga l'API: il clima della classe gli arriva da SessionState.
+        /// Dieci visori sullo stesso endpoint sarebbero dieci richieste identiche e inutili.
+        private void Start() { if (fetchOnStart && !VrSession.IsStudent) Fetch(); }
 
         public void Fetch() => StartCoroutine(FetchRoutine());
         public void SetScenario(string ssp, int y0, int y1) { scenario = ssp; startYear = y0; endYear = y1; Fetch(); }
