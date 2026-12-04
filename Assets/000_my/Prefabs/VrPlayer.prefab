@@ -447,7 +447,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 4058013858
+  GlobalObjectIdHash: 1721929508
   InScenePlacedSourceGlobalObjectIdHash: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -498,6 +498,8 @@ MonoBehaviour:
   - {fileID: 7622134373477659695}
   - {fileID: 3272172717602767067}
   - {fileID: 3574849254938043064}
+  - {fileID: 6336672740444308947}
+  - {fileID: 6027440345566127748}
   leftControllerName: Left Controller
   rightControllerName: Right Controller
 --- !u!1 &6340048846010381654

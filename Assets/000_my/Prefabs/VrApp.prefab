@@ -457,9 +457,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Artemis.Vr.AdaptiveFar
   targetMs: 13.9
-  minFar: 20
+  minFar: 30
   maxFar: 15000
-  startFar: 30
+  startFar: 40
   windowSeconds: 0.25
   downFactor: 0.8
   spikeFactor: 0.5

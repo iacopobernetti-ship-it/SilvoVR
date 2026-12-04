@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+#if UNITY_EDITOR || UNITY_STANDALONE
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -8,27 +8,36 @@ using Artemis.Vr;
 namespace Artemis.EditorTools
 {
     /// <summary>
-    /// Puntatore a MOUSE per collaudare in Editor senza visore e senza il simulatore XRI.
+    /// Puntatore a MOUSE per collaudare in Editor senza visore e senza il simulatore XRI,
+    /// e per usare la BUILD PER PC (Windows, senza visore) da una scrivania.
     ///
     /// Perche' esiste: l'interazione VR passa da XRI (interactor, ray, poke) e dalla lettura
-    /// diretta dei dispositivi XR — due catene che in Editor senza HMD non si accendono, o si
-    /// accendono a meta'. Per verificare la LOGICA (chi e' docente, chi segue le scene, chi puo'
-    /// abbattere) non serve simulare la VR: serve poter premere i pulsanti. Questo componente
-    /// fa quello e nient'altro.
+    /// diretta dei dispositivi XR — due catene che senza HMD non si accendono, o si accendono a
+    /// meta'. Per verificare la LOGICA (chi e' docente, chi segue le scene, chi puo' abbattere)
+    /// non serve simulare la VR: serve poter premere i pulsanti. Questo componente fa quello e
+    /// nient'altro.
     ///
     /// Cosa fa:
     ///  - clic sinistro sulla HUD world-space -> preme il pulsante sotto il cursore, chiamando
     ///    direttamente il suo onClick (niente EventSystem, niente XRUIInputModule: sono proprio
-    ///    i pezzi che in Editor non collaborano);
+    ///    i pezzi che senza HMD non collaborano);
+    ///  - clic sinistro TENUTO su uno Slider della HUD -> lo trascina (barra di scorrimento della
+    ///    tabella Inventario e qualunque altro cursore);
     ///  - clic sinistro nel mondo -> equivale al grilletto: misura un fusto in area, propone o
     ///    martella un albero in Simulation;
-    ///  - tasto destro tenuto premuto -> ruota la testa; WASD/QE -> cammina e sale/scende.
+    ///  - tasto destro tenuto premuto -> ruota la testa; WASD/QE -> cammina e sale/scende;
+    ///  - solo nella build per PC: Esc chiude l'app.
     ///
     /// Usa l'INPUT SYSTEM (Mouse.current / Keyboard.current) e non la vecchia classe Input:
     /// il progetto ha "Active Input Handling = Input System Package", quindi ogni chiamata a
     /// UnityEngine.Input lancia un'eccezione a ogni frame.
     ///
-    /// Racchiuso in #if UNITY_EDITOR: non finisce mai in una build per il visore.
+    /// Racchiuso in #if UNITY_EDITOR || UNITY_STANDALONE, come in CaldanaVR: vale in Editor e
+    /// nella build Windows, mentre la build Android per il Quest non lo contiene. Non si porta
+    /// invece il file di CaldanaVR cosi' com'e': li' il "grilletto" chiama gli strumenti di
+    /// Caldana, e in SilvoVR il survey resterebbe muto. Qui resta il PullTrigger di SilvoVR.
+    ///
+    /// Se un visore e' attivo (Link con XR avviato) si spegne da solo e l'app si usa in VR.
     /// Da mettere sull'oggetto App del prefab VrApp, oppure su un oggetto qualsiasi della Base.
     /// </summary>
     public class EditorMousePointer : MonoBehaviour
@@ -57,6 +66,11 @@ namespace Artemis.EditorTools
         private float yaw, pitch;
         private Texture2D dot;
 
+        // Slider agganciato col clic sinistro: resta agganciato finche' il tasto e' tenuto,
+        // anche se il cursore esce dalla barra — come un trascinamento normale. Senza questo,
+        // uscire di un pixel dalla barra sottile la mollerebbe a meta' corsa.
+        private Slider dragSlider;
+
         // ---- ciclo di vita ---------------------------------------------------------------------
 
         private void Start()
@@ -70,6 +84,13 @@ namespace Artemis.EditorTools
 
         private void Update()
         {
+#if !UNITY_EDITOR
+            // Solo nella build per PC: Esc chiude. A schermo intero non c'e' altro modo evidente
+            // di uscire; in Editor invece Esc serve a Unity, e li' si esce col pulsante di Play.
+            // Sta PRIMA del controllo su active: anche con il visore collegato deve poter uscire.
+            var keys = Keyboard.current;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) { Application.Quit(); return; }
+#endif
             if (!active) return;
             if (!EnsureRefs()) return;
 
@@ -78,6 +99,17 @@ namespace Artemis.EditorTools
 
             Look(mouse);
             Move();
+
+            // Trascinamento in corso: finche' il tasto e' tenuto il clic appartiene allo slider,
+            // e non deve diventare ne' un pulsante ne' un grilletto nel mondo.
+            if (dragSlider != null)
+            {
+                if (mouse.leftButton.isPressed && dragSlider.isActiveAndEnabled)
+                    DragSlider(dragSlider, cam.ScreenPointToRay(mouse.position.ReadValue()));
+                else
+                    dragSlider = null;
+                return;
+            }
 
             if (mouse.leftButton.wasPressedThisFrame) Click(mouse);
         }
@@ -148,9 +180,13 @@ namespace Artemis.EditorTools
             PullTrigger(ray);
         }
 
-        /// Trova il pulsante della HUD sotto il cursore e ne invoca l'onClick DIRETTAMENTE.
-        /// Si scavalca l'EventSystem di proposito: in Editor senza HMD l'XRUIInputModule non
-        /// produce eventi, ed e' esattamente il pezzo che rende la HUD inutilizzabile.
+        /// Trova il controllo della HUD sotto il cursore e lo aziona DIRETTAMENTE.
+        /// Si scavalca l'EventSystem di proposito: senza HMD l'XRUIInputModule non produce
+        /// eventi, ed e' esattamente il pezzo che rende la HUD inutilizzabile.
+        ///
+        /// Gli Slider vanno cercati a parte: non sono Button, quindi la ricerca dei pulsanti
+        /// non li vedeva e il clic sulla barra veniva solo "assorbito" dal pannello. Per questo
+        /// la barra della tabella Inventario non si muoveva, in Editor come nella build.
         private bool PressHudButton(Ray ray)
         {
             var hud = VrHud.Instance;
@@ -168,6 +204,20 @@ namespace Artemis.EditorTools
             Vector3 local = rt.InverseTransformPoint(hit);
             var r = rt.rect;
             if (local.x < r.xMin || local.x > r.xMax || local.y < r.yMin || local.y > r.yMax) return false;
+
+            // Prima gli slider: un clic sulla barra la aggancia e porta subito la maniglia li',
+            // come fa Unity quando si clicca sul binario di uno Slider.
+            foreach (var sl in canvasT.GetComponentsInChildren<Slider>(false))
+            {
+                if (!sl.interactable) continue;
+                var srt = sl.GetComponent<RectTransform>();
+                if (srt == null) continue;
+                Vector3 sp = srt.InverseTransformPoint(hit);
+                if (!srt.rect.Contains(new Vector2(sp.x, sp.y))) continue;
+                dragSlider = sl;
+                DragSlider(sl, ray);
+                return true;
+            }
 
             // Il pulsante piu' PROFONDO che contiene il punto: le righe della tabella stanno
             // dentro contenitori che a loro volta potrebbero essere cliccabili.
@@ -188,9 +238,37 @@ namespace Artemis.EditorTools
             return true;
         }
 
+        /// Porta lo slider nella posizione indicata dal cursore. Stesso calcolo dello Slider di
+        /// Unity: la corsa utile e' il contenitore della maniglia ("Handle Slide Area"), non la
+        /// barra intera, altrimenti con i margini la maniglia non arriverebbe sotto il cursore.
+        /// Per le direzioni rovesciate (TopToBottom, RightToLeft) Unity disegna 1 - valore,
+        /// quindi qui si fa l'inverso. Si scrive normalizedValue: fa scattare onValueChanged,
+        /// che e' cio' che fa scorrere la tabella.
+        private static void DragSlider(Slider s, Ray ray)
+        {
+            var track = s.handleRect != null && s.handleRect.parent is RectTransform p
+                ? p : s.GetComponent<RectTransform>();
+
+            var plane = new Plane(-track.forward, track.position);
+            if (!plane.Raycast(ray, out float enter)) return;
+
+            Vector3 local = track.InverseTransformPoint(ray.GetPoint(enter));
+            var r = track.rect;
+            bool vertical = s.direction == Slider.Direction.BottomToTop ||
+                            s.direction == Slider.Direction.TopToBottom;
+            bool reverse = s.direction == Slider.Direction.TopToBottom ||
+                           s.direction == Slider.Direction.RightToLeft;
+
+            float t = vertical
+                ? (r.height > 0f ? (local.y - r.yMin) / r.height : 0f)
+                : (r.width > 0f ? (local.x - r.xMin) / r.width : 0f);
+            t = Mathf.Clamp01(t);
+            s.normalizedValue = reverse ? 1f - t : t;
+        }
+
         /// <summary>
         /// Equivalente del grilletto: gli strumenti espongono un ingresso diretto proprio perche'
-        /// in Editor la catena XRI non si accende.
+        /// senza HMD la catena XRI non si accende.
         ///
         /// L'ORDINE E' IL PUNTO. La versione precedente provava PRIMA il VrSurveyTool e usciva
         /// se lo trovava — ma il VrSurveyTool vive nel prefab VrApp, quindi ESISTE IN OGNI SCENA,
@@ -231,8 +309,13 @@ namespace Artemis.EditorTools
             GUI.DrawTexture(new Rect(p.x - 5, Screen.height - p.y - 1, 11, 2), dot);
             GUI.DrawTexture(new Rect(p.x - 1, Screen.height - p.y - 5, 2, 11), dot);
 
-            GUI.Label(new Rect(10, 10, 620, 20),
-                "MOUSE: sinistro = pulsante HUD / grilletto · destro tenuto = guarda · WASD = cammina · QE = su-giu' · Shift = veloce");
+            // In inglese: nella build per PC la leggono utenti esterni (revisori, summer school).
+            GUI.Label(new Rect(10, 10, 900, 20),
+                "MOUSE: left = HUD button / trigger · drag = slider · hold right = look around · WASD = walk · Q/E = down/up · Shift = faster"
+#if !UNITY_EDITOR
+                + " · Esc = quit"
+#endif
+                );
         }
     }
 }
