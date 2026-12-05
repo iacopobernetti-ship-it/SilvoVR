@@ -798,7 +798,7 @@ MonoBehaviour:
   maxBufferSplat10k: 0
   maxRenderSplats10k: 0
   startLod: 3
-  detailLevel: 0
+  detailLevel: 100
   maxViewDistance: 0
   forceChunkOnPc: 1
   renderEnvironment: 1
