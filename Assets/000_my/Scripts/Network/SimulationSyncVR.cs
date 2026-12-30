@@ -42,6 +42,12 @@ namespace Artemis.Session
         /// <summary>Diagnostica leggibile in visore: la mostra SimulationPanel.</summary>
         public string Diagnostics { get; private set; } = "";
 
+        /// <summary>Turni gia' applicati su QUESTO client. Letto dal benchmark.</summary>
+        public int AppliedRounds => appliedRounds;
+
+        /// <summary>Durata (ms) dell'ultimo FellMany: abbattimento, FIS e rinnovazione insieme.</summary>
+        public float LastFellMs { get; private set; }
+
         private void Start()
         {
             if (builder == null) builder = FindFirstObjectByType<StandBuilder>();
@@ -53,9 +59,10 @@ namespace Artemis.Session
             var st = SessionState.Instance;
             if (st == null || !st.IsSpawned || builder == null) return;
 
-            SyncInventory(st);
-            SyncFelling(st);
+            // Il clima PRIMA dei turni: chi si collega a lezione iniziata li riapplica tutti in
+            // questo stesso frame, e senza il clima condiviso li valuterebbe con quello di ripiego.
             SyncClimate(st);
+            if (SyncInventory(st)) SyncFelling(st);
 
             Diagnostics =
                 $"{(VrSession.IsTeacher ? "teacher" : "student")} · shared {st.Inventory.Count} stems · " +
@@ -65,30 +72,43 @@ namespace Artemis.Session
 
         // ---- soprassuolo ---------------------------------------------------------------------
 
-        private void SyncInventory(SessionState st)
+        /// Vero quando il soprassuolo locale corrisponde a quello condiviso: solo allora ha senso
+        /// applicarvi i turni di abbattimento.
+        private bool SyncInventory(SessionState st)
         {
-            if (st.Inventory == null || st.Inventory.Count == 0)
-            {
-                PublishIfTeacher(st);
-                return;
-            }
+            if (st.Inventory == null) return false;
 
-            int version = Version(st);
-            if (version == builtInventoryVersion) return;
+            // Il docente pubblica UNA volta a ogni ingresso, prima di qualunque altra cosa. Finche'
+            // non l'ha fatto, cio' che sta nello stato condiviso puo' essere il bosco dell'area
+            // visitata prima, e non va ne' costruito ne' martellato.
+            if (VrSession.IsTeacher && !published) return PublishOnEntry(st);
+
+            int version = SharedVersion(st);
+            if (version == builtInventoryVersion) return st.Inventory.Count > 0;
+
+            // Lista vuota: se qui non si e' ancora costruito nulla di condiviso si aspetta; se
+            // invece un bosco c'era, il docente l'ha ritirato e resta il solo piano.
+            if (st.Inventory.Count == 0 && builtInventoryVersion == -1) return false;
 
             builder.SetPlotArea(st.PlotAreaM2.Value);
             builder.BuildShared(st.ReadInventory(), st.PlotId.Value.ToString());
 
             builtInventoryVersion = version;
             appliedRounds = 0;          // un nuovo bosco riparte intatto
+            return st.Inventory.Count > 0;
         }
 
+        /// <summary>
         /// Il docente condivide il proprio soprassuolo appena entra: la classe comincia gia'
         /// allineata, senza che nessuno debba premere nulla.
-        private void PublishIfTeacher(SessionState st)
+        ///
+        /// Si pubblica se l'inventario condiviso e' DIVERSO dal proprio, non solo se e' vuoto:
+        /// SessionState sopravvive ai cambi di scena, quindi entrando in Simulation da Silvo02 dopo
+        /// una lezione su Silvo01 la lista e' piena, ma e' il bosco sbagliato. Se invece e' lo
+        /// stesso, non si tocca nulla e la martellata in corso si riapplica com'era.
+        /// </summary>
+        private bool PublishOnEntry(SessionState st)
         {
-            if (published || !VrSession.IsTeacher) return;
-
             var stems = builder.OriginalStems;
             if (stems == null || stems.Count == 0)
             {
@@ -102,38 +122,58 @@ namespace Artemis.Session
                     Debug.LogWarning($"[SimulationSyncVR] il docente non ha alberi da condividere " +
                                      $"per l'area '{builder.CurrentAreaId}': rileva qualche pianta " +
                                      "prima di aprire la simulazione.");
+                    if (st.Inventory.Count > 0) st.PublishInventory(null);   // via il bosco dell'area precedente
                 }
-                return;
+                return false;
             }
 
             float area = AreaM2Of(builder.CurrentAreaId);
-            st.SetPlot(builder.CurrentAreaId, area);
-            st.PublishInventory(new List<StemRecord>(stems));
+            builder.SetPlotArea(area);          // stessi indici per ettaro degli studenti
+
+            if (!SameStand(st, stems, builder.CurrentAreaId))
+            {
+                st.SetPlot(builder.CurrentAreaId, area);
+                st.PublishInventory(new List<StemRecord>(stems));
+                Debug.Log($"[SimulationSyncVR] condiviso il soprassuolo di '{builder.CurrentAreaId}' " +
+                          $"({stems.Count} alberi, {area:F0} m²).");
+            }
             published = true;
 
-            // Il soprassuolo appena pubblicato E' quello che il docente ha GIA' costruito in
-            // locale (StandBuilder.Start l'ha caricato dal suo file un attimo fa): si marca la
-            // versione come gia' costruita, altrimenti al frame successivo SyncInventory vedrebbe
-            // un inventario condiviso "nuovo" e lo ricostruirebbe identico — doppio build, doppio
-            // riposizionamento del rig, doppio OnRebuilt. Era visibile nel log come una coppia
-            // di "rig riposizionato" a pochi frame di distanza, e raddoppiava esattamente la
-            // finestra in cui rig e CharacterController passano di mano.
-            builtInventoryVersion = Version(st);
-
-            Debug.Log($"[SimulationSyncVR] condiviso il soprassuolo di '{builder.CurrentAreaId}' " +
-                      $"({stems.Count} alberi, {area:F0} m²).");
+            // Il soprassuolo pubblicato E' quello che il docente ha GIA' costruito in locale
+            // (StandBuilder.Start l'ha caricato dal suo file un attimo fa): si marca la versione
+            // come gia' costruita, altrimenti al frame successivo verrebbe rifatto identico —
+            // doppio build, doppio riposizionamento del rig, doppio OnRebuilt.
+            builtInventoryVersion = SharedVersion(st);
+            appliedRounds = 0;
+            return true;
         }
 
-        /// Rilevatore di cambiamento a buon mercato: il docente sostituisce l'intera lista,
-        /// quindi conteggio piu' primo e ultimo id bastano a distinguere due inventari.
-        private static int Version(SessionState st)
+        /// Impronta del CONTENUTO condiviso. Conteggio, primo e ultimo id non bastano: due aree con
+        /// lo stesso numero di alberi, numerati allo stesso modo, risulterebbero lo stesso bosco.
+        private static int SharedVersion(SessionState st)
         {
-            var inv = st.Inventory;
-            if (inv == null || inv.Count == 0) return 0;
-            int h = inv.Count * 397;
-            h = h * 31 + inv[0].StemId;
-            h = h * 31 + inv[inv.Count - 1].StemId;
-            return h;
+            int h = st.PlotId.Value.ToString().GetHashCode();
+            for (int i = 0; i < st.Inventory.Count; i++) h = Fold(h, st.Inventory[i]);
+            return h == -1 ? 0 : h;     // -1 e' riservato a "nulla di costruito"
+        }
+
+        private static bool SameStand(SessionState st, IReadOnlyList<StemRecord> stems, string areaId)
+        {
+            if (st.PlotId.Value.ToString() != areaId || st.Inventory.Count != stems.Count) return false;
+            for (int i = 0; i < stems.Count; i++)
+                if (Fold(17, st.Inventory[i]) != Fold(17, stems[i])) return false;
+            return true;
+        }
+
+        private static int Fold(int h, StemRecord s)
+        {
+            unchecked
+            {
+                h = h * 31 + s.StemId;
+                h = h * 31 + s.Base.GetHashCode();
+                h = h * 31 + s.Dbh.GetHashCode();
+                return h * 31 + s.Height.GetHashCode();
+            }
         }
 
         private static float AreaM2Of(string plotId)
@@ -179,7 +219,11 @@ namespace Artemis.Session
             for (int round = appliedRounds; round < total; round++)
             {
                 var ids = st.StemsOfRound(round);
-                if (ids.Count > 0) builder.FellMany(ids, st.SeedOfRound(round));
+                if (ids.Count == 0) continue;
+
+                double t0 = Time.realtimeSinceStartupAsDouble;
+                builder.FellMany(ids, st.SeedOfRound(round));
+                LastFellMs = (float)((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
             }
             appliedRounds = total;
         }

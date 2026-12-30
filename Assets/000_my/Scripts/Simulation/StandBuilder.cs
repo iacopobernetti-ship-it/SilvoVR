@@ -196,6 +196,21 @@ namespace Artemis.Regeneration
         public float LastResidualGha { get; private set; }
         public float LastSuitability { get; private set; }
         public string LastLimiting { get; private set; } = "-";
+
+        /// <summary>Durata (ms) delle sole valutazioni FIS dell'ultimo FellMany. Letta dal benchmark.</summary>
+        public float LastFisMs { get; private set; }
+
+        /// <summary>Baricentro (XZ) della rinnovazione: insieme a YoungCount dice se le piantine
+        /// sono nate negli stessi punti su dispositivi diversi. Letto dal benchmark.</summary>
+        public Vector2 YoungCentroid
+        {
+            get
+            {
+                var sum = Vector2.zero;
+                foreach (var y in youngRecords) sum += new Vector2(y.Position.x, y.Position.z);
+                return youngRecords.Count > 0 ? sum / youngRecords.Count : sum;
+            }
+        }
         public bool UseFIS => useFIS;
         public float StationDiversity => stationDiversity;
 
@@ -286,6 +301,12 @@ namespace Artemis.Regeneration
         public void BuildShared(List<StemRecord> stems, string name)
         {
             CurrentInventoryName = name ?? "";
+
+            // L'area e' quella PUBBLICATA, non quella che questo client ricorda: chi si collega
+            // direttamente in Simulation ha un OriginArea vuoto o di una visita precedente, e
+            // all'uscita OnDestroy salverebbe la martellata nel file dell'area sbagliata.
+            if (!string.IsNullOrEmpty(name)) CurrentAreaId = name;
+
             Build(stems);
         }
 
@@ -375,6 +396,7 @@ namespace Artemis.Regeneration
             foreach (var g in youngGOs) if (g != null) Destroy(g);
             trees.Clear(); selectors.Clear(); cellOf.Clear();
             felled.Clear(); youngRecords.Clear(); youngGOs.Clear();
+            roundHistory.Clear();       // un bosco nuovo non eredita i turni di quello vecchio
             if (ground != null) Destroy(ground); ground = null;
             if (sun != null) Destroy(sun); sun = null;
             if (walls != null) Destroy(walls); walls = null;
@@ -528,6 +550,9 @@ namespace Artemis.Regeneration
                     ? FutureClimateClient.Instance.Aridity01 : fallbackAridity;
             LastAridity = aridity; LastResidualGha = residualGha;   // for the HUD
 
+            var model = useFIS ? Fis : null;        // costruito qui: non deve pesare sulla misura
+            var fisWatch = new System.Diagnostics.Stopwatch();
+
             foreach (var gap in gaps)
             {
                 float totalArea = 0f;
@@ -538,7 +563,9 @@ namespace Artemis.Regeneration
                 if (useFIS)
                 {
                     float light = AreaToLight(totalArea);
-                    var res = Fis.Evaluate(light, aridity, residualGha, stationDiversity);
+                    fisWatch.Start();
+                    var res = model.Evaluate(light, aridity, residualGha, stationDiversity);
+                    fisWatch.Stop();
                     totalYoung = Mathf.RoundToInt(res.Value * maxYoungDensity * totalArea);
                     LastLightPct = light; LastSuitability = res.Value; LastLimiting = res.Limiting;
                 }
@@ -556,6 +583,7 @@ namespace Artemis.Regeneration
                     }
                 }
             }
+            LastFisMs = (float)fisWatch.Elapsed.TotalMilliseconds;
             OnRebuilt?.Invoke();
         }
 
