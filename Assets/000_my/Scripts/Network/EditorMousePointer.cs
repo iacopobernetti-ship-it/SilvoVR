@@ -89,7 +89,7 @@ namespace Artemis.EditorTools
             // di uscire; in Editor invece Esc serve a Unity, e li' si esce col pulsante di Play.
             // Sta PRIMA del controllo su active: anche con il visore collegato deve poter uscire.
             var keys = Keyboard.current;
-            if (keys != null && keys.escapeKey.wasPressedThisFrame) { Application.Quit(); return; }
+            if (keys != null && keys.escapeKey.wasPressedThisFrame && !VrKeyboard.OwnsKeys) { Application.Quit(); return; }
 #endif
             if (!active) return;
             if (!EnsureRefs()) return;
@@ -98,7 +98,7 @@ namespace Artemis.EditorTools
             if (mouse == null) return;      // nessun mouse collegato: niente da fare
 
             Look(mouse);
-            Move();
+            if (!VrKeyboard.OwnsKeys) Move();   // scrivendo, WASD sono lettere
 
             // Trascinamento in corso: finche' il tasto e' tenuto il clic appartiene allo slider,
             // e non deve diventare ne' un pulsante ne' un grilletto nel mondo.

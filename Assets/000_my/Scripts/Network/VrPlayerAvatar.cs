@@ -61,6 +61,10 @@ namespace Artemis.Session
         /// <summary>Indice colore, assegnato dal server: uguale su tutti gli schermi.</summary>
         public readonly NetworkVariable<int> ColorIndex = new NetworkVariable<int>(0);
 
+        /// <summary>L'avatar di QUESTO visore, o null fuori sessione. Da qui PlayerIdentity legge il
+        /// colore con cui firmare le annotazioni.</summary>
+        public static VrPlayerAvatar Local { get; private set; }
+
         private Transform srcHead, srcLeft, srcRight;
         private float nextRigSearch;
 
@@ -68,6 +72,7 @@ namespace Artemis.Session
 
         public override void OnNetworkSpawn()
         {
+            if (IsOwner) Local = this;
             if (IsServer) ColorIndex.Value = OwnerIndex();
             ColorIndex.OnValueChanged += (_, __) => ApplyColour();
             ApplyColour();
@@ -79,6 +84,8 @@ namespace Artemis.Session
                       $"colore {ColorIndex.Value} · parti {(head != null)}/{(handLeft != null)}/" +
                       $"{(handRight != null)}/{(body != null)}");
         }
+
+        public override void OnNetworkDespawn() { if (Local == this) Local = null; }
 
         private void Update()
         {

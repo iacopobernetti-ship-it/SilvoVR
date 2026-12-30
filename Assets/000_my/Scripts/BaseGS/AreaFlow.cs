@@ -30,7 +30,7 @@ namespace Artemis.Vr
         [Serializable]
         public class AreaDef
         {
-            [Tooltip("Nome ESATTO della scena in Build Settings (= id canonico area: Silvo01…).")]
+            [Tooltip("Nome ESATTO della scena in Build Settings (= id canonico area: Cecina01…).")]
             public string sceneName = "";
             [Tooltip("Etichetta sul pulsante. Vuota = sceneName.")]
             public string label = "";

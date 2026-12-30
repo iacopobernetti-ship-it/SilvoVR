@@ -14,7 +14,7 @@ namespace Artemis.Vr
     ///
     /// Uso previsto:
     ///   Base            → Skybox, con la foto sferica dell'abbazia (ambientazione);
-    ///   Silvo01..04     → Solid Color nero, perche' il bosco e' il Gaussian Splatting e tutto
+    ///   Cecina01..04    → Solid Color nero, perche' il bosco e' il Gaussian Splatting e tutto
     ///                     cio' che non e' splat deve sparire nel nero;
     ///   Simulation      → Solid Color nero, per coerenza visiva con le aree.
     ///

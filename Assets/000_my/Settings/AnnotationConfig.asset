@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5d05bcbced17e6479d49397a866c37d, type: 3}
+  m_Name: AnnotationConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Annotations.AnnotationConfig
+  baseUrl: http://77.81.226.242:8020/api/v1/vis
+  guideToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkNjQ0M2RmZjJmOTNkMTFhOGE3YTQxN2IiLCJuYW1lIjoiR3VpZGEiLCJyb2xlIjoiY29tcG9zZXIifQ.RquFUME_z95Yan5zv-n5OhHCaw9YNNFae1z-Jx22VEw
+  viewerToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjYjE5YTFiOGE3YTZiNjA4ZWI0NjllZGQiLCJuYW1lIjoiUm9zc28iLCJyb2xlIjoidmlld2VyIn0.fWCn-XdWFloD-bk6idQLWcgdpbpN4soAb0DFUzswwQ8
+  places:
+  - sceneName: Cecina01
+    workspaceId: 6b33cc82798ac313d4dcbe77
+    originEasting: 623771.26
+    originNorthing: 4789934.67
+    originHeight: 0
+  - sceneName: Cecina02
+    workspaceId: 6b33cc82798ac313d4dcbe78
+    originEasting: 623327.24
+    originNorthing: 4791259.73
+    originHeight: 0
+  - sceneName: Cecina03
+    workspaceId: 6b33cc82798ac313d4dcbe79
+    originEasting: 622118.23
+    originNorthing: 4794350.87
+    originHeight: 0
+  - sceneName: Cecina04
+    workspaceId: 6b33cc82798ac313d4dcbe7a
+    originEasting: 622313.66
+    originNorthing: 4793946
+    originHeight: 0
+  meridianConvergenceDeg: 0
+  titlePresets:
+  - Decay risk
+  - Thermal comfort
+  - Shading
+  - Follow-up needed
+  - Other
+  maxTextLength: 1000
+  labelTextLength: 160
+  markerColor: {r: 1, g: 0.85, b: 0.2, a: 1}
+  entityTypes:
+  - id: superfetation
+    label: Superfetation
+    color: {r: 0.9, g: 0.25, b: 0.2, a: 1}
+  - id: incongruous_addition
+    label: Incongruous addition
+    color: {r: 0.95, g: 0.55, b: 0.1, a: 1}
+  - id: water_discharge
+    label: Water discharge
+    color: {r: 0.2, g: 0.55, b: 1, a: 1}
+  measurementColor: {r: 0.3, g: 0.95, b: 0.85, a: 1}
+  areaColor: {r: 0.75, g: 0.45, b: 1, a: 1}
+  climateColor: {r: 0.35, g: 0.85, b: 0.35, a: 1}
+  headSize: 0.05
+  stemWidth: 0.005
+  labelSize: 1
+  labelBackgroundMaterial: {fileID: 2100000, guid: 9f7ca46403178e5439f8989295f1b8aa, type: 2}
+  labelPadding: 0.04
+  surfaceLayer: PlotTerrain
+  pollSeconds: 5
+  maxVisibleDistance: 40

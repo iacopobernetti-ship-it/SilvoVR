@@ -128,19 +128,16 @@ GameObject:
   - component: {fileID: 7656407366041539701}
   - component: {fileID: 3953101153814487708}
   - component: {fileID: 3630129020567892051}
-  - component: {fileID: 8053850244150438096}
-  - component: {fileID: 7981364986975621708}
-  - component: {fileID: 9169068133933872524}
-  - component: {fileID: 1436091382625593045}
-  - component: {fileID: 607916531571241930}
-  - component: {fileID: 1560061252709654640}
-  - component: {fileID: 1886339600850255694}
   - component: {fileID: 1619504335442013470}
-  - component: {fileID: 7917810450227838553}
   - component: {fileID: 7124169272037603662}
   - component: {fileID: 2777304861528326542}
   - component: {fileID: 2910049614857436162}
   - component: {fileID: 1151152344459620969}
+  - component: {fileID: 3403186872307434238}
+  - component: {fileID: 3755822878551560008}
+  - component: {fileID: 4106010356083777785}
+  - component: {fileID: 4632897213941804982}
+  - component: {fileID: 3362186207240174222}
   m_Layer: 0
   m_Name: App
   m_TagString: Untagged
@@ -193,9 +190,7 @@ MonoBehaviour:
   defaultTab: Areas
   tabOrder:
   - Areas
-  - Survey
-  - Inventory
-  - Marking
+  - Session
   - Tuning
   panelSize: {x: 500, y: 600}
   compensateParentScale: 1
@@ -227,154 +222,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0424071bb38c5048922f7a68f06d756, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Artemis.Vr.AreaPanel
---- !u!114 &8053850244150438096
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6ce33a9b33987114d802a13f1bee4bae, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Vr.PhysicsBootstrap
---- !u!114 &7981364986975621708
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4b3909668b35a1e4db4e74e04a466cb4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Inventory.StemInventory
-  autoSave: 1
-  keepBackupOnReset: 1
---- !u!114 &9169068133933872524
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4e951fb15d990e74b80dfe7d52edd19a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Inventory.VrSurveyTool
-  rayOrigin: {fileID: 0}
-  rayOriginName: Right Controller
-  meshLayer:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  maxRayDistance: 4000
-  triggerBindings:
-  - <XRController>{RightHand}/trigger
-  - <XRController>{RightHand}/triggerPressed
-  - <XRController>{RightHand}/triggerButton
-  useDeviceGrips: 1
-  useDeviceTrigger: 1
-  triggerPressPoint: 0.6
-  confirmBindings:
-  - <XRController>{RightHand}/primaryButton
-  cancelBindings:
-  - <XRController>{RightHand}/secondaryButton
-  breastHeight: 1.3
-  rayCount: 24
-  ringRadius: 0.75
-  minStemSpacing: 0.5
-  previewThickness: 0.08
-  previewOversize: 1.05
-  previewColor: {r: 0.95, g: 0.85, b: 0.15, a: 1}
---- !u!114 &1436091382625593045
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e87ac98910c69ae4abedbf7de95857c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Inventory.StemMarkerSpawner
-  breastHeight: 1.3
-  bandThickness: 0.06
-  bandOversize: 1.03
-  unmarkedColor: {r: 0.2, g: 0.7, b: 0.25, a: 1}
-  markedColor: {r: 0.95, g: 0.55, b: 0.1, a: 1}
-  pickHeight: 1.6
-  minPickRadius: 0.15
---- !u!114 &607916531571241930
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 777deec849ac92a4585d276a7e0c293d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Inventory.SurveyPanel
-  tabTitle: Survey
-  resetConfirmSeconds: 5
---- !u!114 &1560061252709654640
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ed0d5ce8cbd0e28449dafb92e62ae671, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Inventory.InventoryTablePanel
-  tabTitle: Inventory
-  viewportHeight: 260
-  minViewportHeight: 90
-  rowHeight: 46
-  rowFontSize: 20
-  armedRowColor: {r: 0.75, g: 0.25, b: 0.2, a: 1}
-  rowConfirmSeconds: 4
-  sliderWidth: 44
-  handleHeight: 64
-  sliderEndMargin: 14
-  handleIdleAlpha: 0.5
-  sliderTrackColor: {r: 0, g: 0, b: 0, a: 0.35}
-  handleColor: {r: 0.88, g: 0.9, b: 0.94, a: 1}
-  viewportColor: {r: 0, g: 0, b: 0, a: 0.25}
---- !u!114 &1886339600850255694
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d93337ff62f2fb74baa9230f9e419f3a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Regeneration.MartellataViewerVR
-  terrainLayer:
-    serializedVersion: 2
-    m_Bits: 64
-  rayLength: 200
-  cutColor: {r: 1, g: 0.25, b: 0.12, a: 1}
-  breastHeight: 1.3
-  ringWidthFactor: 1.35
-  ringMinRadius: 0.22
-  ringThickness: 0.06
-  blazeSize: 0.5
-  showGapOutlines: 1
-  gapColor: {r: 0.25, g: 0.9, b: 0.35, a: 1}
-  outlineWidth: 0.05
-  outlineLift: 0.08
-  outlineSubdivisions: 6
 --- !u!114 &1619504335442013470
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -391,31 +238,18 @@ MonoBehaviour:
   simulationSceneName: Simulation
   baseLabel: Base
   areas:
-  - sceneName: Silvo01
+  - sceneName: Cecina01
     label: 
     areaM2: 400
-  - sceneName: Silvo02
+  - sceneName: Cecina02
     label: 
     areaM2: 400
-  - sceneName: Silvo03
+  - sceneName: Cecina03
     label: 
     areaM2: 400
-  - sceneName: Silvo04
+  - sceneName: Cecina04
     label: 
     areaM2: 400
---- !u!114 &7917810450227838553
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 371c6b89b0ef88546ab9c0014416ee68, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Regeneration.SimulationAccessPanel
-  tabTitle: Marking
 --- !u!114 &7124169272037603662
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -436,7 +270,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8551464854873973653}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d49a2ce570adb174c9ebb45810e6f11d, type: 3}
   m_Name: 
@@ -483,7 +317,7 @@ MonoBehaviour:
   tabTitle: Tuning
   showTab: 1
   onlyInScenesContaining:
-  - Silvo
+  - Cecina
   scaleStep: 0.1
   scaleMin: 0.5
   scaleMax: 1
@@ -508,6 +342,132 @@ MonoBehaviour:
   - 500
   - 1000
   - 15000
+--- !u!114 &3403186872307434238
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8551464854873973653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: adcf148f5b3f4f443a157abd88068968, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Annotations.AnnotationLayer
+  config: {fileID: 11400000, guid: 6f1564b8903c53c4cb26a032988694a3, type: 2}
+  markerMaterial: {fileID: 2100000, guid: cb5292bffea6df746b2eae4e785ae6ac, type: 2}
+  showNote: 1
+  showEntity: 0
+  showMeasure: 1
+  showLasso: 1
+--- !u!114 &3755822878551560008
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8551464854873973653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5719330514b648547acf81227e520a57, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Annotations.AnnotationPanel
+  tabTitle: Notes
+  rayOrigin: {fileID: 3505568972072764243}
+  maxRayDistance: 60
+--- !u!114 &4106010356083777785
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8551464854873973653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e006947344f45ee41a3a830083b5a114, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FutureClimateClient
+  baseUrl: http://80.211.133.205:8004
+  timeoutSeconds: 15
+  fallbackLatitude: 43.3
+  fallbackLongitude: 11.75
+--- !u!114 &4632897213941804982
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8551464854873973653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bd60893a7078381408728448a0743f9c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Climate.ScenarioPanel
+  tabTitle: Scenario
+  yearStep: 5
+  hourChoices: 080000000a0000000c0000000e0000001000000012000000
+--- !u!114 &3362186207240174222
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8551464854873973653}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585f56394bae01847809cb0d5f2b074c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Artemis.Climate.ClimateIndicesPanel
+  tabTitle: Climate
+  client: {fileID: 0}
+  windowDaysStep: 5
+  tourismProfileIds:
+  - urban_cultural
+  - walking_outdoor
+  tourismProfileLabels:
+  - Residential
+  - Walking
+  neutralColor: {r: 0.85, g: 0.88, b: 0.92, a: 1}
+  greenColor: {r: 0.35, g: 0.8, b: 0.45, a: 1}
+  orangeColor: {r: 0.96, g: 0.62, b: 0.2, a: 1}
+  redColor: {r: 0.92, g: 0.32, b: 0.28, a: 1}
+  riskRules:
+  - keyContains: discomfort days
+    higherIsWorse: 1
+    warn: 5
+    risk: 15
+  - keyContains: heat stress days
+    higherIsWorse: 1
+    warn: 5
+    risk: 15
+  - keyContains: danger days
+    higherIsWorse: 1
+    warn: 1
+    risk: 5
+  - keyContains: warning days
+    higherIsWorse: 1
+    warn: 3
+    risk: 10
+  - keyContains: tropical nights
+    higherIsWorse: 1
+    warn: 20
+    risk: 40
+  - keyContains: very warm nights
+    higherIsWorse: 1
+    warn: 15
+    risk: 30
+  - keyContains: heavy rain days
+    higherIsWorse: 1
+    warn: 5
+    risk: 15
+  - keyContains: high dtr days
+    higherIsWorse: 1
+    warn: 10
+    risk: 20
+  - keyContains: comfort days
+    higherIsWorse: 0
+    warn: 20
+    risk: 10
 --- !u!1001 &3505568972668490914
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -664,6 +624,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b94c4c83dec6a94fbaebf543478259e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!4 &3505568972072764243 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1670256625, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 3505568972668490914}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &3505568972254503888 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1767192434, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}

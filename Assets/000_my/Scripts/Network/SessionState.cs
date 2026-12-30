@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
+using Artemis.Climate;
 using Artemis.Inventory;
 
 namespace Artemis.Session
@@ -93,6 +94,10 @@ namespace Artemis.Session
         /// <summary>Vero quando il docente ha gia' pubblicato una misura climatica vera.</summary>
         public bool HasClimateData => DeMartonneSummer.Value > 0.001f || SummerTempC.Value > 0.001f;
 
+        /// <summary>Scelte della scheda Scenario (data e scenario) fatte dal docente: gli studenti le
+        /// adottano, cosi' gli indici climatici si riferiscono per tutti allo stesso clima.</summary>
+        public readonly NetworkVariable<ClimateChoice> Choice = new NetworkVariable<ClimateChoice>();
+
         // ---- martellata --------------------------------------------------------------------------
         public NetworkList<NetCandidacy> Candidacies;   // proposte degli studenti
         public NetworkList<int> TeacherMarks;           // segni del docente, non ancora abbattuti
@@ -119,6 +124,19 @@ namespace Artemis.Session
         }
 
         public override void OnNetworkDespawn() { if (Instance == this) Instance = null; }
+
+        // Copia continua e non a eventi: chi entra in ritardo riceve lo stato com'e'. NGO trasmette
+        // solo quando il valore cambia.
+        private void Update()
+        {
+            if (!IsSpawned) return;
+            if (IsServer)
+            {
+                var choice = ClimateContext.Snapshot();
+                if (!Choice.Value.Equals(choice)) Choice.Value = choice;
+            }
+            else ClimateContext.ApplyRemote(Choice.Value, default);   // qui niente simulazione termica
+        }
 
         // ---- scritture del docente -------------------------------------------------------------------
 

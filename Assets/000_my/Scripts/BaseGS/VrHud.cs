@@ -217,6 +217,8 @@ namespace Artemis.Vr
             CheckTmpEssentials();
             EnsureEventSystem();
             BuildFrame();
+            Keyboard = gameObject.AddComponent<VrKeyboard>();
+            Keyboard.Init(this);
         }
 
         private void OnEnable()  { SceneManager.sceneLoaded += OnSceneLoaded; }
@@ -395,6 +397,28 @@ namespace Artemis.Vr
 
 
         // ------------------------------------------------------------------ API per i pannelli
+
+        /// <summary>La tastiera della HUD (nickname, testo delle annotazioni). Vedi VrKeyboard.</summary>
+        public VrKeyboard Keyboard { get; private set; }
+
+        /// <summary>
+        /// Un pannello che copre TUTTA la HUD, schede comprese, con lo sfondo della cornice; nasce
+        /// spento. Serve a chi deve tenere l'utente su una cosa sola, come la tastiera.
+        /// </summary>
+        public RectTransform CreateOverlay(string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(canvas.transform, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            var img = go.GetComponent<Image>();
+            img.color = new Color(panelColor.r, panelColor.g, panelColor.b, 1f);
+            img.raycastTarget = true;       // i raggi non passano ai pulsanti sotto
+            AddBorder(go, panelBorder);
+            go.SetActive(false);
+            return rt;
+        }
 
         /// <summary>
         /// La barra dei comandi SEMPRE VISIBILI, sotto le pagine e sopra la diagnostica: quello

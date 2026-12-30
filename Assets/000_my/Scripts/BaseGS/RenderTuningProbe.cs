@@ -52,7 +52,7 @@ namespace Artemis.EditorTools
     /// la scheda compariva senza nulla su cui agire — e con l'etichetta "scene", che sembra un
     /// valore letto dalla scena e invece vuol dire "mai impostato".
     ///
-    /// Il filtro e' per NOME DI SCENA (Only In Scenes Containing, "Silvo" per default) e non per
+    /// Il filtro e' per NOME DI SCENA (Only In Scenes Containing, "Cecina" per default) e non per
     /// presenza di un LCCRendererVR: il nome della scena e' noto al primo frame, mentre la
     /// presenza di un componente dipende da quando quel componente nasce e si attiva. La scheda
     /// o c'e' o non c'e', e si vede nell'Inspector perche'. Dove la scena non e' in elenco la
@@ -67,10 +67,10 @@ namespace Artemis.EditorTools
         [SerializeField] private bool showTab = true;
 
         [Tooltip("Crea la scheda SOLO nelle scene il cui nome contiene uno di questi testi " +
-                 "(confronto senza distinzione fra maiuscole e minuscole). Con 'Silvo' la " +
-                 "scheda compare in Silvo01..Silvo04 e non in Base ne' in Simulation. Elenco " +
+                 "(confronto senza distinzione fra maiuscole e minuscole). Con 'Cecina' la " +
+                 "scheda compare in Cecina01..Cecina04 e non in Base ne' in Simulation. Elenco " +
                  "vuoto = scheda in tutte le scene.")]
-        [SerializeField] private string[] onlyInScenesContaining = { "Silvo" };
+        [SerializeField] private string[] onlyInScenesContaining = { "Cecina" };
 
         [Header("Scala di risoluzione")]
         [SerializeField] private float scaleStep = 0.1f;
