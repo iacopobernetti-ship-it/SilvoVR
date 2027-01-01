@@ -161,13 +161,26 @@ namespace Artemis.EditorTools
 
             if (d.sqrMagnitude < 0.001f) return;
 
-            // Il CharacterController impedisce le scritture dirette sul transform: si spegne
-            // per un istante, come fa XrRigPlacer quando posa il rig.
+            Vector3 motion = d.normalized * s;
             var cc = rig.GetComponentInChildren<CharacterController>();
             bool had = cc != null && cc.enabled;
-            if (had) cc.enabled = false;
-            rig.position += d.normalized * s;
-            if (had) cc.enabled = true;
+
+            // Orizzontale: attraverso il CharacterController, cosi' le pareti dell'area e i tronchi
+            // fermano il movimento come in VR (una scrittura diretta sul transform li attraversava,
+            // e oltre le pareti la mesh non ha terreno).
+            Vector3 horizontal = new Vector3(motion.x, 0f, motion.z);
+            if (had && horizontal.sqrMagnitude > 0f) cc.Move(horizontal);
+            else rig.position += horizontal;
+
+            // Verticale (E/Q, volo di ispezione): scrittura diretta, come prima. Il
+            // CharacterController impedisce le scritture dirette sul transform: si spegne per un
+            // istante, come fa XrRigPlacer quando posa il rig.
+            if (Mathf.Abs(motion.y) > 0f)
+            {
+                if (had) cc.enabled = false;
+                rig.position += new Vector3(0f, motion.y, 0f);
+                if (had) cc.enabled = true;
+            }
         }
 
         // ---- clic -----------------------------------------------------------------------------------

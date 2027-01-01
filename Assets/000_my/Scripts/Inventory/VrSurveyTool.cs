@@ -364,9 +364,19 @@ namespace Artemis.Inventory
             }
             rayHits++;
 
+            // Si misura SOLO dentro l'area di saggio: le pareti sono state tracciate dove la
+            // qualita' di mesh e gaussian splatting e' accettabile. Oltre, la mesh dei fusti e'
+            // ricostruita da pochi punti e da' posizione e diametro sbagliati (segni che non
+            // coincidono con gli splat). Il raggio di puntamento non vede le pareti (non sono su
+            // meshLayer), quindi il controllo si fa qui.
+            if (!Artemis.Session.PlotBounds.Contains(hit.point))
+            { SetStatus("Outside the plot — only stems inside the plot can be measured"); return; }
+
             var m = TrunkSampler.MeasureDbh(hit.point, meshLayer, breastHeight, rayCount, ringRadius);
             if (!m.Ok)
             { SetStatus("Diameter fit failed — aim at a cleaner stem base"); return; }
+            if (!Artemis.Session.PlotBounds.Contains(new Vector3(m.Center.x, hit.point.y, m.Center.z)))
+            { SetStatus("Stem axis outside the plot — only stems inside the plot can be measured"); return; }
 
             pendingBase = hit.point;
             // TrunkSampler restituisce il centro del cerchio adattato a quota di petto: e'
